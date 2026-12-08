@@ -78,7 +78,7 @@ jobs:
           PY
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download" \
             --pattern "Orvala-Mac-arm64-${VERSION}.zip.part*"
-      - name: Verify ZIP, signatures, PCK, library and OpenGL menus on Apple Silicon
+      - name: Verify signatures, library, normal window and seven OpenGL screens
         shell: bash
         run: |
           set -euo pipefail
