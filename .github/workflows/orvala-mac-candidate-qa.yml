@@ -1,0 +1,62 @@
+name: Orvala candidate Mac native QA
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Candidate version
+        required: true
+        type: string
+      source_commit:
+        description: Exact source commit
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 of the assembled Mac manifest
+        required: true
+        type: string
+      pck_sha256:
+        description: SHA-256 of the tested Windows PCK
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.repository == 'DaneAz61/orvala-releases'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+      MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
+      PCK_SHA: ${{ inputs.pck_sha256 }}
+    steps:
+      - name: Check out generic verification helpers
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            deployment/build-macos/test_candidate_macos.py
+            deployment/build-macos/cloud_release.py
+            deployment/build-macos/verify_published_macos.py
+      - name: Download exact candidate assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$PCK_SHA" =~ ^[0-9a-f]{64}$ && "$MANIFEST_SHA" =~ ^[0-9a-f]{64}$ ]]
+          mkdir "$RUNNER_TEMP/download"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download" \
+            --pattern macos-arm64.json --pattern Instalar-Orvala-Mac.zip --pattern "Orvala-Mac-arm64-${VERSION}.zip.part*"
+      - name: Verify ZIP, signatures, PCK, library and OpenGL menus on Apple Silicon
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 deployment/build-macos/test_candidate_macos.py --version "$VERSION" --commit "$SOURCE_COMMIT" \
+            --manifest-sha256 "$MANIFEST_SHA" --pck-sha256 "$PCK_SHA" \
+            --downloads "$RUNNER_TEMP/download" --work "$RUNNER_TEMP/qa"
+          cat "$RUNNER_TEMP/qa/evidence/result.json" >> "$GITHUB_STEP_SUMMARY"
