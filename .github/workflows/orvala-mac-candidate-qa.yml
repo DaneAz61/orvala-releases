@@ -18,11 +18,14 @@ on:
         description: SHA-256 of the tested Windows PCK
         required: true
         type: string
-permissions:
-  contents: read
+permissions: {}
 jobs:
   candidate:
     if: github.repository == 'DaneAz61/orvala-releases'
+    # GitHub restricts unpublished release assets to identities with push access.
+    # Only the download step receives GH_TOKEN. The game runs without credentials.
+    permissions:
+      contents: write
     runs-on: macos-15
     timeout-minutes: 30
     env:
