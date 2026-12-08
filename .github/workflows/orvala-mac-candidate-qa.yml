@@ -51,7 +51,30 @@ jobs:
           [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$PCK_SHA" =~ ^[0-9a-f]{64}$ && "$MANIFEST_SHA" =~ ^[0-9a-f]{64}$ ]]
           mkdir "$RUNNER_TEMP/download"
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download" \
-            --pattern macos-arm64.json --pattern Instalar-Orvala-Mac.zip --pattern "Orvala-Mac-arm64-${VERSION}.zip.part*"
+            --pattern macos-arm64.json --pattern Instalar-Orvala-Mac.zip
+          python3 - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          folder = Path(os.environ["RUNNER_TEMP"]) / "download"
+          data = (folder / "macos-arm64.json").read_bytes()
+          if hashlib.sha256(data).hexdigest() != os.environ["MANIFEST_SHA"]:
+              raise ValueError("Candidate manifest SHA-256 mismatch")
+          manifest = json.loads(data)
+          if manifest["version"] != os.environ["VERSION"]:
+              raise ValueError("Candidate manifest version mismatch")
+          sizes = [item["size"] for item in manifest["parts"]]
+          if not 1 <= len(sizes) <= 32 or any(not 0 < n < 2_000_000_000 for n in sizes):
+              raise ValueError("Unsupported multipart inventory")
+          if sum(sizes) != manifest["size"] or manifest["size"] > 32 * 1024**3:
+              raise ValueError("Unsupported ZIP size")
+          budget = sum(sizes) + max(sizes) + 128 * 1024**2
+          free = shutil.disk_usage(folder).free
+          print(f"MAC_QA_DISK free={free} required_for_streaming={budget}")
+          if free < budget:
+              raise OSError("Runner storage is too small for the signed candidate")
+          PY
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download" \
+            --pattern "Orvala-Mac-arm64-${VERSION}.zip.part*"
       - name: Verify ZIP, signatures, PCK, library and OpenGL menus on Apple Silicon
         shell: bash
         run: |
