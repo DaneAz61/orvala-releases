@@ -12,6 +12,20 @@ import cloud_release as packages
 import verify_published_macos as client
 
 
+MENU_FRAMES = ("inicio", "mundo", "personagens", "viajantes-masculinos", "miniatura", "biblioteca", "duelo")
+
+
+def native_check(app, work, evidence, name, arguments, marker=None):
+    state = client.run_client(app, work, evidence, name, arguments, marker)
+    lines = (evidence / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()
+    errors = list(dict.fromkeys(line.strip() for line in lines if packages.BOOT_FAILURE_PATTERN.search("\n" + line)))
+    state["error_count"] = len(errors)
+    state["errors"] = [re.sub(r"(?:https?|res|user)://\S+|/Users/\S+", "[path]", line)[:320] for line in errors[:12]]
+    state["renderer"] = next((line.strip()[:300] for line in lines if line.strip().startswith("OpenGL API ")), None)
+    print("MAC_NATIVE_CHECK", name, json.dumps(state, ensure_ascii=True), flush=True)
+    return state
+
+
 def run(args):
     require = packages.require
     require(platform.system() == "Darwin" and platform.machine() == "arm64", "Apple Silicon is required.")
@@ -88,17 +102,27 @@ def run(args):
     require(all(rights.get(k) is True for k in packages.JIT_ENTITLEMENTS), "Missing .NET JIT entitlements.")
     report.update(pck_sha256=expected_pck, zip_sha256=digest.hexdigest(), parts=len(parts), files=files,
                   expanded_bytes=expanded, verified_signatures=True)
-    report["library"] = client.run_client(app, work, evidence, "library",
+    report["library"] = native_check(app, work, evidence, "library",
         ["--headless", "--max-fps", "60", "--quit-after", "600", "--", "--library-entry-smoke"], packages.BOOT_MARKER)
     require(report["library"]["passed"], "Native .NET library smoke failed.")
     images = work / "menu-images"
     images.mkdir()
-    report["menus"] = client.run_client(app, work, evidence, "menus",
-        ["--resolution", "1280x800", "--audio-driver", "Dummy", "--max-fps", "60", "--quit-after", "600",
-         "--", "--orvala-menu-smoke", f"--orvala-menu-shots={images}"], client.MENU_MARKER)
-    require(report["menus"]["passed"], "Graphical menu smoke failed.")
-    require("OpenGL" in (evidence / "menus.log").read_text(encoding="utf-8"), "Default macOS OpenGL renderer not observed.")
-    report["images"] = {name: client.png_dimensions(images / f"{name}.png") for name in client.MENU_IMAGES}
+    window = ["--verbose", "--resolution", "1280x800", "--max-fps", "60"]
+    report["menus"] = native_check(app, work, evidence, "menus", [*window, "--quit-after", "600", "--",
+        "--orvala-menu-smoke", f"--orvala-menu-shots={images}"], client.MENU_MARKER)
+    report["startup"] = native_check(app, work, evidence, "startup", [*window, "--quit-after", "100"])
+    report["images"] = {}
+    report["image_sha256"] = {}
+    for route in MENU_FRAMES:
+        frame = images / f"{route}.png"
+        if frame.is_file():
+            report["images"][route] = client.png_dimensions(frame)
+            report["image_sha256"][route] = packages.sha256_file(frame)
+    print("MAC_NATIVE_FRAMES", json.dumps({"dimensions": report["images"], "sha256": report["image_sha256"]}), flush=True)
+    require(report["menus"]["passed"] and report["menus"]["renderer"], "The menu flow failed with the default Mac audio/graphics drivers.")
+    require(report["startup"]["passed"] and report["startup"]["renderer"], "Normal window startup failed with the default Mac drivers.")
+    require(set(report["images"]) == set(MENU_FRAMES) and len(set(report["image_sha256"].values())) == len(MENU_FRAMES),
+            "The seven expected, distinct menu frames were not all rendered.")
     require(all(w >= 640 and h >= 400 for w, h in report["images"].values()), "Unexpected menu resolution.")
     packages.write_json(evidence / "result.json", report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
