@@ -46,6 +46,7 @@ def fetch():
     require(shutil.disk_usage(ROOT).free > 2*8522272613+1024**3,'disk space')
     run(['gh','release','download',TAG,'--repo',REPO,'--dir',ROOT,'--pattern',BOOT,'--pattern','Orvala-Mac-arm64-1.1.2.zip.part*'],'download')
     game=hashlib.sha256()
+    parts=[]
     for name in [BOOT,*PARTS]:
         p=ROOT/name
         require(p.is_file() and not p.is_symlink() and p.stat().st_size==assets[name]['size'],'asset size')
@@ -56,7 +57,15 @@ def fetch():
                 if name!=BOOT: game.update(block)
         require('sha256:'+digest.hexdigest()==assets[name]['digest'],'asset digest')
         if name==BOOT: require(digest.hexdigest()==BOOT_SHA,'installer SHA-256')
+        else: parts.append({'url':f'https://github.com/{REPO}/releases/download/{TAG}/{name}',
+                            'size':p.stat().st_size,'sha256':digest.hexdigest()})
     require(game.hexdigest()==GAME_SHA,'complete game SHA-256')
+    # Run the actual installer's validated extraction procedure with this independently authenticated inventory.
+    stage=ROOT/'parts'; stage.mkdir()
+    manifest={'version':'1.1.2','platform':'macos-arm64','application':'Orvala.app','minimum_macos':'13.0',
+              'status':'beta','notarized':True,'size':8522272613,'sha256':GAME_SHA,'parts':parts}
+    (stage/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
+    for index,name in enumerate(PARTS,1): (ROOT/name).rename(stage/f'part-{index}')
     print('VERIFIED_DOWNLOADS installer=1 parts=13 game_bytes=8522272613')
 
 
@@ -72,17 +81,30 @@ def verify():
     launcher=ROOT/'bootstrap'; game=ROOT/'game'; launcher.mkdir(); game.mkdir()
     run(['/usr/bin/ditto','-x','-k',ROOT/BOOT,launcher],'unpack installer')
     trust(launcher/'Orvala.app')
+    validator=launcher/'Orvala.app/Contents/Resources/validate.js'
+    require(validator.is_file() and not validator.is_symlink(),'installer validation resource')
+    stage=ROOT/'parts'
+    def validate(*args):
+        return run(['/usr/bin/osascript','-l','JavaScript',validator,*args],'installer '+str(args[0]),timeout=180)
+    validate('manifest',stage/'manifest.json','')
+    table=stage/'archive.tsv'; table.write_bytes(validate('parts',stage))
     # BSD tar may stop at the central directory; keep consuming the authenticated ZIP stream until EOF.
     consumer=subprocess.Popen(['/bin/sh','-c','/usr/bin/tar -xpf - --no-same-owner -C "$1"; r=$?; /bin/cat >/dev/null; exit "$r"','extract',str(game)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
-        for name in PARTS:
-            with (ROOT/name).open('rb') as data: shutil.copyfileobj(data,consumer.stdin,4*1024**2)
+        for index in range(1,len(PARTS)+1):
+            with (stage/f'part-{index}').open('rb') as data: shutil.copyfileobj(data,consumer.stdin,4*1024**2)
         consumer.stdin.close(); require(consumer.wait(timeout=180)==0,'unpack game')
     finally:
         if consumer.poll() is None: consumer.kill(); consumer.wait()
     app=game/'Orvala.app'
-    trust(app)
     meta=plistlib.loads((app/'Contents/Info.plist').read_bytes())
+    executable=app/'Contents/MacOS'/meta['CFBundleExecutable']
+    before=bool(executable.stat().st_mode&0o111)
+    validate('permissions',table,game)
+    validate('extracted',table,game)
+    require(os.access(executable,os.X_OK),'restored executable permission')
+    print('INSTALLER_EXTRACTION',json.dumps({'executable_before_permissions':before,'executable_after_permissions':True}),flush=True)
+    trust(app)
     require(meta['CFBundleShortVersionString']=='1.1.2' and meta['LSMinimumSystemVersion']=='13.0','game metadata')
     helper=ROOT/'check-window'; log=ROOT/'game.log'
     run(['xcrun','swiftc',Path(__file__).with_suffix('.swift'),'-o',helper],'compile window check')
@@ -98,7 +120,8 @@ def verify():
     require('OpenGL API' in text and 'Main.tscn' in text,'rendered game entrance')
     require(not re.search(r'^\s*(?:ERROR|SCRIPT ERROR|SHADER ERROR):|Unhandled exception',text,re.MULTILINE),'engine or shutdown errors')
     print('MAC_RELEASE_VERIFIED',json.dumps({'version':'1.1.2','arch':'arm64','macOS':platform.mac_ver()[0],
-          'installer_gatekeeper':True,'game_gatekeeper':True,'tickets_stapled':True,'normal_launch':True,'launch_method':method,'normal_quit':True,'engine_errors':0}))
+          'installer_gatekeeper':True,'game_gatekeeper':True,'tickets_stapled':True,'installer_extraction_verified':True,
+          'executable_before_permissions':before,'normal_launch':True,'launch_method':method,'normal_quit':True,'engine_errors':0}))
 
 
 if __name__=='__main__':
