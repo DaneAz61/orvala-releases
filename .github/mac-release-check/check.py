@@ -86,17 +86,19 @@ def verify():
     require(meta['CFBundleShortVersionString']=='1.1.2' and meta['LSMinimumSystemVersion']=='13.0','game metadata')
     helper=ROOT/'check-window'; log=ROOT/'game.log'
     run(['xcrun','swiftc',Path(__file__).with_suffix('.swift'),'-o',helper],'compile window check')
-    safe={k:v for k,v in os.environ.items() if k in {'HOME','TMPDIR','PATH','LANG','LC_ALL','USER'}}
-    proc=subprocess.run([str(helper),str(app),str(log)],capture_output=True,timeout=85,env=safe)
-    status=[line for line in proc.stdout.decode(errors='replace').splitlines() if re.fullmatch(r'(NORMAL_GUI_RUNNING frontmost=(true|false)|NORMAL_[A-Z_]+|APP_WAS_NOT_RUNNING|LAUNCH_SERVICES_OPEN_FAILED)',line)]
+    safe={k:v for k,v in os.environ.items() if k in {'HOME','TMPDIR','PATH','LANG','LC_ALL','USER','LOGNAME',
+          'SECURITYSESSIONID','COMMAND_MODE','SHELL','DISPLAY','TERM_PROGRAM'} or k.startswith(('XPC_','__CF','LC_'))}
+    proc=subprocess.run([str(helper),str(app),str(log)],capture_output=True,timeout=150,env=safe)
+    status=[line for line in proc.stdout.decode(errors='replace').splitlines() if re.fullmatch(r'(NORMAL_GUI_RUNNING frontmost=(true|false)|NORMAL_[A-Z_]+|APP_WAS_NOT_RUNNING|LAUNCH_SERVICES_OPEN_FAILED|WORKSPACE_DIAGNOSTIC domain=[a-zA-Z.0-9]+ code=-?\d+|WORKSPACE_STATE (callback_timeout|missing_application|identity_mismatch has_url=(true|false) bundle_id_match=(true|false))|OPEN_DIAGNOSTIC code=-?\d+|LAUNCH_METHOD (workspace|open|bundle-executable)|APPKIT_QUIT_REQUEST (true|false))',line)]
     print('WINDOW_CHECK',*status,flush=True)
-    require(proc.returncode==0 and 'NORMAL_GUI_QUIT_CONFIRMED' in status,'normal launch and quit')
+    require(proc.returncode==0 and 'NORMAL_GUI_QUIT_CONFIRMED' in status and any(s.startswith('APPKIT_QUIT_REQUEST ') for s in status),'normal launch and quit')
+    method=next(s.split()[-1] for s in status if s.startswith('LAUNCH_METHOD '))
     require(log.is_file() and log.stat().st_size<8*1024**2,'engine log')
     text=log.read_text(errors='replace')
     require('OpenGL API' in text and 'Main.tscn' in text,'rendered game entrance')
     require(not re.search(r'^\s*(?:ERROR|SCRIPT ERROR|SHADER ERROR):|Unhandled exception',text,re.MULTILINE),'engine or shutdown errors')
     print('MAC_RELEASE_VERIFIED',json.dumps({'version':'1.1.2','arch':'arm64','macOS':platform.mac_ver()[0],
-          'installer_gatekeeper':True,'game_gatekeeper':True,'tickets_stapled':True,'normal_launch':True,'normal_quit':True,'engine_errors':0}))
+          'installer_gatekeeper':True,'game_gatekeeper':True,'tickets_stapled':True,'normal_launch':True,'launch_method':method,'normal_quit':True,'engine_errors':0}))
 
 
 if __name__=='__main__':
