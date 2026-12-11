@@ -1,0 +1,69 @@
+name: Orvala – delta real no APFS
+
+on:
+  push:
+    branches: ['qa/delta-real-macos-1.1.2-e623901f-*']
+
+permissions: {}
+
+jobs:
+  reconstruir:
+    if: github.repository == 'DaneAz61/orvala-releases' && github.event.repository.private == false
+    # GitHub requires push access to read unpublished releases. Only gh receives the token for the two downloads.
+    permissions:
+      contents: write
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - name: Obter somente o verificador e os hashes de distribuição
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/qa-mac/
+            /deployment/build-macos/cloud_release.py
+
+
+      - name: Confirmar o pai do ramo de teste e a plataforma
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 72ddb0e0d72f2690822e684cd52f1e819a287721
+          test "$(uname -m)" = arm64
+          /usr/bin/sw_vers
+          git diff --name-only HEAD^ HEAD
+          df -h "$RUNNER_TEMP"
+
+      - name: Buscar o inicializador e o delta no rascunho de distribuição
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: DaneAz61/orvala-releases
+          TAG: v1.1.2
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json databaseId,isDraft,targetCommitish --jq '.databaseId == 478733682 and .isDraft')" = true
+          mkdir -p "$RUNNER_TEMP/download"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/download" \
+            --pattern 'Instalar-Orvala-Mac.zip' --pattern 'Orvala-macos-arm64-1.1.1-para-1.1.2.ovdelta'
+
+      - name: Obter o catálogo público anterior e montar o catálogo de QA pelos digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 -o "$RUNNER_TEMP/download/base.json" \
+            https://github.com/DaneAz61/orvala-releases/releases/download/v1.1.1/macos-arm64.json
+          python3 .github/qa-mac/montar-catalogo.py
+
+      - name: Aplicar a atualização com o binário do instalador
+        run: python3 -u .github/qa-mac/delta-real-mac.py
+
+      - name: Guardar os hashes e as verificações da Apple
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: orvala-delta-real-macos-e623901f
+          path: ${{ runner.temp }}/orvala-replay/resultado.json
+          retention-days: 14
+          if-no-files-found: error

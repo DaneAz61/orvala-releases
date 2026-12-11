@@ -1,0 +1,64 @@
+{
+  "to": "1.1.2",
+  "zip_sha256": "358b997812f57cc1826dc1b64e0d4745d413dec8d830d2bd5c4d7d4bf7af0e82",
+  "catalog_sha256": "f45ff60b562c71d440e1c463199056d8fd0a35259927c70251af7fff5e3651d9",
+  "launcher_sha256": "abe5c3bd9518a126b25a7599d7d56e1a958edf500b2d21a3c876fa38292dfde2",
+  "patch_sha256": "45b4050dad9f2adb4786a6bde4de39f3b64a758f44c909f4659621587836cc99",
+  "patch_size": 558419376,
+  "expanded_size": 8522220943,
+  "parts": [
+    [
+      700000000,
+      "b0b8bc7018e2f02fedb0c33ca86ff34cf2a5800b8f8bee10a3f5462892e9c24a"
+    ],
+    [
+      700000000,
+      "30473e294a83d0469d58e31830032700570e3d3b21be03421e5a88992354fe3e"
+    ],
+    [
+      700000000,
+      "b7d89df997d9e7078bdc4bf990dbb5d9020b424700d57a4324b924260d58f73a"
+    ],
+    [
+      700000000,
+      "c5fa097d61baa5cff891828f31111a22ca4173bb6b48ccf71f00222d9534a8f6"
+    ],
+    [
+      700000000,
+      "bf479bb8ad967f047017dc4ac7aca17afc3c2e174cb15f20cba93268ece40083"
+    ],
+    [
+      700000000,
+      "de25280fb5c30bdbb7ed3bb21a29c054542974bed2f0d23e50425e0be79fc1e4"
+    ],
+    [
+      700000000,
+      "642e2d24873ae5628cc5c0b8ec59be48a1b34b4e6ce66f079d5b8fb1978af7fe"
+    ],
+    [
+      700000000,
+      "cfd1950609e1f4458b632f48b3c996204eb456ae6b898adee224458ab0774dc3"
+    ],
+    [
+      700000000,
+      "d85ac1a4dbe14669359edd717e6a444a61a594b9b94f293fa9749178b8603fa2"
+    ],
+    [
+      700000000,
+      "117766ca0fe8e9085847a8d3b9f7b1d85a24331c5554d02257895eff7d2dda4f"
+    ],
+    [
+      700000000,
+      "6f39bd3f8bce7eae693aa622e63c18484e18de16f7e3fc0126e8b0be2e0f749a"
+    ],
+    [
+      700000000,
+      "320ae2a2da1b8a8c80444a3cacc031361acff384cdcc3552f4f576192c9e934c"
+    ],
+    [
+      122272613,
+      "4cc64d18681e224f6ce8fc76c1c3f2f63b481ec480678ca0a7947e60ce28cde5"
+    ]
+  ],
+  "from": "1.1.1"
+}
