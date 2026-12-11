@@ -1,0 +1,24 @@
+name: Verify macOS release downloads
+on:
+  push:
+    branches: ['qa/macos-distribuicao-1.1.2']
+permissions: {}
+jobs:
+  distribution:
+    if: github.repository == 'DaneAz61/orvala-releases'
+    runs-on: macos-15
+    timeout-minutes: 40
+    # GitHub requires this access for reading a draft release belonging to this repository.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/mac-release-check
+      - name: Verify the published repository's own draft downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/mac-release-check/check.py fetch
+      - name: Check Apple trust and normal launch and quit through Launch Services
+        run: python3 .github/mac-release-check/check.py verify
